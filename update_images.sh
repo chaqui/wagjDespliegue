@@ -26,6 +26,13 @@ UPDATED_SERVICES=() FAILED_SERVICES=() UNCHANGED_SERVICES=() TMP_FILES=()
 ENV_OVERRIDE_NAMES=()
 declare -A INITIAL_SERVICE_DIGESTS=()
 
+# Los códigos ANSI solo se muestran en terminal; los archivos de log quedan limpios.
+COLOR_RESET="" COLOR_RED="" COLOR_GREEN="" COLOR_YELLOW="" COLOR_BLUE="" COLOR_CYAN=""
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  COLOR_RESET=$'\033[0m' COLOR_RED=$'\033[31m' COLOR_GREEN=$'\033[32m'
+  COLOR_YELLOW=$'\033[33m' COLOR_BLUE=$'\033[34m' COLOR_CYAN=$'\033[36m'
+fi
+
 usage() {
   cat <<'EOF'
 Uso: ./update_images.sh [opcion]
@@ -50,7 +57,18 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a "$LOG_FILE"; }
+log() {
+  local message="$*" color=""
+  case "$message" in
+    ERROR:*|*" fallo"*|*" no quedo"*) color="$COLOR_RED" ;;
+    ADVERTENCIA:*|*"sin cambios"*|*"sin existe"*) color="$COLOR_YELLOW" ;;
+    *"actualizada y verificada"*|*"aplicadas y verificadas"*|*"creado"*|*"generado automaticamente"*) color="$COLOR_GREEN" ;;
+    DRY-RUN:*|*"DRY-RUN:"*) color="$COLOR_CYAN" ;;
+    *"Verificando "*|*"Actualizando "*|*"Descargando "*|*"Reiniciando "*) color="$COLOR_BLUE" ;;
+  esac
+  printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$message" | tee -a "$LOG_FILE" >/dev/null
+  printf '%b[%s] %s%b\n' "$color" "$(date '+%Y-%m-%d %H:%M:%S')" "$message" "$COLOR_RESET"
+}
 cleanup() { [ "${#TMP_FILES[@]}" -eq 0 ] || rm -f "${TMP_FILES[@]}"; }
 trap cleanup EXIT
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/[[:cntrl:]]/ /g'; }
