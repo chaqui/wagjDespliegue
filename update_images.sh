@@ -455,7 +455,17 @@ image_digest() {
   local image="$1" repo candidate; repo="${image%%@*}"; [[ "${repo##*/}" == *:* ]] && repo="${repo%:*}"
   while read -r candidate; do case "$candidate" in "${repo}@"*) echo "${candidate##*@}"; return;; esac; done < <(docker_cmd image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" 2>/dev/null || true); return 1
 }
-current_digest() { local ref; ref="$(docker_cmd service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "$1" 2>/dev/null || true)"; [[ "$ref" == *@* ]] && echo "${ref##*@}"; }
+current_digest() {
+  local ref
+  ref="$(docker_cmd service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "$1" 2>/dev/null || true)"
+  if [[ "$ref" == *@* ]]; then
+    printf '%s\n' "${ref##*@}"
+  else
+    # Un servicio puede usar una etiqueta sin digest; con set -e esto debe
+    # producir una cadena vacía, no terminar el script.
+    return 0
+  fi
+}
 capture_initial_service_digests() {
   local service
   while IFS= read -r service; do
